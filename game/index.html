@@ -1,0 +1,60 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>找不同大挑战</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;background:linear-gradient(160deg,#1a1a2e,#16213e);color:#eee;min-height:100vh}
+header{text-align:center;padding:18px 10px 6px}h1{margin:0;font-size:30px}.sub{color:#9fb3c8;margin-top:6px}
+#hud{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:12px}.pill{background:#ffffff14;border:1px solid #ffffff2a;border-radius:999px;padding:7px 16px;font-weight:600}
+button{background:#ff6b6b;color:#fff;border:0;border-radius:999px;padding:9px 22px;font-size:16px;cursor:pointer;font-weight:700}button:active{transform:scale(.97)}
+#wrap{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;padding:6px 14px 20px}
+.panel{position:relative;width:min(44vw,440px);min-width:280px;aspect-ratio:1;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px #0008;cursor:pointer}
+.panel svg{width:100%;height:100%;display:block}.tag{position:absolute;top:8px;left:8px;background:#000a;padding:3px 10px;border-radius:999px;font-size:13px}
+.ring{position:absolute;border:3px solid #2ecc71;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;animation:pop .3s}
+@keyframes pop{from{scale:.4;opacity:0}to{scale:1;opacity:1}}
+.miss{position:absolute;color:#ff4757;font-size:26px;font-weight:900;transform:translate(-50%,-50%);pointer-events:none;animation:pop .3s}
+#msg{text-align:center;font-size:19px;min-height:28px;padding:4px 10px 22px}
+@media(max-width:640px){.panel{width:92vw}}
+</style></head><body>
+<header><h1>🔍 找不同大挑战</h1><div class="sub">左右两幅图有几处不同，点出来！点错扣 5 秒</div></header>
+<div id="hud"><span class="pill">关卡 <b id="lv">1</b>/5</span><span class="pill">已找到 <b id="found">0</b>/<b id="total">3</b></span><span class="pill">⏱ <b id="time">60</b> 秒</span><span class="pill">⭐ 分数 <b id="score">0</b></span><button id="start">开始游戏</button></div>
+<div id="wrap"><div class="panel" id="left"><span class="tag">原图</span></div><div class="panel" id="right"><span class="tag">找不同</span></div></div>
+<div id="msg">点击「开始游戏」</div>
+<script>
+// 每关: 场景元素 [emoji,x%,y%,size], differences: [元素下标, 右图替换emoji或''=消失或颜色变化标记]
+const LEVELS=[
+ {bg:'#87CEEB',ground:'#7ec850',items:[['☀️',12,12,54],['☁️',38,14,44],['☁️',72,10,38],['🏠',30,58,86],['🌳',68,52,80],['🌳',88,60,60],['🐶',52,80,44],['🌻',14,84,36],['🌻',84,86,36],['🦋',58,26,30]],diffs:[[0,'🌙'],[6,'🐱'],[9,'']],time:60},
+ {bg:'#ffe3ec',ground:'#c8f7c5',items:[['🎈',16,20,50],['🎈',84,16,50],['🎂',50,62,96],['🍓',30,44,36],['🍒',70,42,36],['🐰',22,82,48],['🐻',78,82,48],['⭐',50,14,34],['🎁',50,88,42]],diffs:[[3,'🍋'],[5,'🐼'],[7,'💛'],[8,'']],time:60},
+ {bg:'#0f3460',ground:'#1a1a40',items:[['🌙',84,14,52],['⭐',14,12,30],['⭐',36,22,24],['⭐',60,10,28],['🏰',50,58,100],['🦉',20,48,44],['🌲',12,78,64],['🌲',88,78,64],['🐺',50,86,44],['🔥',72,88,38]],diffs:[[0,'☀️'],[5,'🦇'],[8,'🦊'],[9,''],[2,'💫']],time:55},
+ {bg:'#fdf6e3',ground:'#f4d35e',items:[['🚗',26,66,80],['🚕',74,66,80],['🏢',16,36,84],['🏬',50,32,84],['🏢',84,36,84],['🚦',50,72,44],['🌴',36,50,52],['🌴',64,50,52],['🐕',50,90,36],['☀️',90,10,44]],diffs:[[0,'🚙'],[5,''],[8,'🐈'],[3,'🏥'],[9,'🌤️']],time:55},
+ {bg:'#e0f7fa',ground:'#4dd0e1',items:[['⛵',30,44,84],['🚢',74,40,84],['🐬',18,74,48],['🐠',50,82,40],['🐙',82,78,48],['☀️',12,12,48],['☁️',56,14,42],['🕊️',86,16,36],['🏝️',50,60,56],['🦀',36,92,36]],diffs:[[2,'🦈'],[4,''],[7,'🦅'],[5,'🌈'],[9,'🐚'],[0,'🛶']],time:50},
+];
+let lv=0,score=0,found=new Set(),timer=null,left=0,playing=false;
+const $=id=>document.getElementById(id);
+function scene(L,right){
+ let s=`<svg viewBox="0 0 100 100" preserveAspectRatio="none"><rect width="100" height="100" fill="${L.bg}"/><rect y="70" width="100" height="30" fill="${L.ground}"/>`;
+ L.items.forEach((it,i)=>{let e=it[0];if(right){const d=L.diffs.find(d=>d[0]===i);if(d)e=d[1];}
+  if(e)s+=`<text x="${it[1]}" y="${it[2]}" font-size="${it[3]/6}" text-anchor="middle" dominant-baseline="middle">${e}</text>`;});
+ return s+'</svg>';
+}
+function render(){const L=LEVELS[lv];$('left').innerHTML='<span class="tag">原图</span>'+scene(L,false);
+ $('right').innerHTML='<span class="tag">找不同</span>'+scene(L,true);
+ $('lv').textContent=lv+1;$('total').textContent=L.diffs.length;$('found').textContent=found.size;$('score').textContent=score;}
+function mark(panel,x,y,cls,txt){const d=document.createElement('div');d.className=cls;d.style.left=x+'%';d.style.top=y+'%';
+ if(cls==='ring'){d.style.width=d.style.height='11%';}else d.textContent=txt;panel.appendChild(d);
+ if(cls==='miss')setTimeout(()=>d.remove(),700);}
+function click(ev){if(!playing)return;const panel=ev.currentTarget,r=panel.getBoundingClientRect();
+ const x=(ev.clientX-r.left)/r.width*100,y=(ev.clientY-r.top)/r.height*100,L=LEVELS[lv];
+ for(const d of L.diffs){if(found.has(d[0]))continue;const it=L.items[d[0]];
+  if(Math.hypot(x-it[1],y-it[2])<9){found.add(d[0]);score+=100;$('score').textContent=score;$('found').textContent=found.size;
+   mark($('left'),it[1],it[2],'ring');mark($('right'),it[1],it[2],'ring');
+   if(found.size===L.diffs.length)levelDone();return;}}
+ left=Math.max(0,left-5);$('time').textContent=left;mark(panel,x,y,'miss','✕');}
+function levelDone(){playing=false;clearInterval(timer);score+=left*10;$('score').textContent=score;
+ if(lv===LEVELS.length-1){$('msg').textContent=`🏆 全部通关！最终分数 ${score}`;$('start').textContent='再来一局';lv=0;}
+ else{$('msg').textContent=`🎉 过关！时间奖励 +${left*10} 分，点「下一关」`;lv++;$('start').textContent='下一关';}}
+function startLevel(){found=new Set();left=LEVELS[lv].time;$('time').textContent=left;render();playing=true;
+ $('msg').textContent='找出所有不同之处！';clearInterval(timer);
+ timer=setInterval(()=>{left--;$('time').textContent=left;if(left<=0){playing=false;clearInterval(timer);
+  $('msg').textContent='⏰ 时间到！点「开始游戏」重试本关';$('start').textContent='开始游戏';}},1000);}
+$('left').onclick=click;$('right').onclick=click;
+$('start').onclick=()=>{if($('start').textContent==='再来一局'){score=0;lv=0;}$('start').textContent='重新开始';startLevel();};
+render();
+</script></body></html>
